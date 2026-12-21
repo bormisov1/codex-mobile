@@ -1,4 +1,4 @@
-import type { Thread, ThreadItem, Turn, ActivityEntry, CodexEvent, PermissionMode, PlanStep } from './types';
+import type { Thread, ThreadItem, Turn, ActivityEntry, CodexEvent, PermissionMode, PlanStep, QueuedMessage } from './types';
 export function originOf(input:string):string {
   const url = new URL(input.trim());
   if (!['http:','https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Enter a server origin such as https://codex.example.com (no path).');
@@ -65,3 +65,12 @@ export function planOf(thread?:Thread|null):PlanStep[] {
  return Array.isArray(steps)?steps.filter(x=>x&&typeof x.step==='string').map(x=>({step:x.step,status:String(x.status||'pending')})):[];
 }
 export function isLocalResource(url:string):boolean { return url.startsWith('/')||url.startsWith('file://') }
+export function nextQueuedMessage(queue:QueuedMessage[], activeIds:Set<string>):QueuedMessage|undefined {
+ const seen=new Set<string>();
+ for(const message of queue){
+  if(seen.has(message.threadId))continue;
+  seen.add(message.threadId);
+  if(message.status==='queued'&&!activeIds.has(message.threadId))return message;
+ }
+ return undefined;
+}
