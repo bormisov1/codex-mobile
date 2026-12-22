@@ -20,11 +20,12 @@ concurrency:
 
 jobs:
   ios:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.ios_testflight) || (github.event_name == 'push' && vars.MOBILE_IOS_RELEASE_READY == 'true') }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.ios_testflight) }}
     runs-on: macos-26
     timeout-minutes: 180
     env:
       CI: '1'
+      TELEGRAM_CONFIGURED: ${{ secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHAT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -129,6 +130,18 @@ jobs:
             -t ios \
             --apiKey "$ASC_KEY_ID" \
             --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Notify Telegram after successful upload
+        if: ${{ env.TELEGRAM_CONFIGURED == 'true' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          curl --fail-with-body --silent --show-error \
+            --request POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=✅ Modex build ${GITHUB_RUN_NUMBER} uploaded to TestFlight. Apple processing may continue. ${run_url}"
 
   android:
     if: ${{ vars.MOBILE_ANDROID_RELEASE_READY == 'true' }}

@@ -1,10 +1,12 @@
 import type { ActiveThread, AgentProvider, Attachment, GalleryFile, ServerRequest, StreamFrame, Thread, Workspace } from './types';
 import { originOf, pathForThread } from './model';
+import type { BasicCredentials } from './auth';
 export class ApiError extends Error { constructor(message:string,public status:number){super(message)} }
 const providerPath=(path:string,provider:AgentProvider)=>`${path}${path.includes('?')?'&':'?'}provider=${provider}`;
 export class CodexApi {
   readonly origin:string;
-  constructor(input:string){originOf(input);this.origin=window.location.origin}
+  constructor(input:string,_credentials?:BasicCredentials){originOf(input);this.origin=window.location.origin}
+  mediaHeaders(_cookie=''):Record<string,string> { return {}; }
   async cookie():Promise<string> { return ''; }
   async request<T>(path:string,method='GET',body?:unknown):Promise<T> {
     const headers:Record<string,string>={Accept:'application/json'};
@@ -25,6 +27,8 @@ export class CodexApi {
   thread(id:string,provider:AgentProvider='codex'){return this.request<{thread:Thread}>(providerPath(pathForThread(id),provider))}
   createThread(cwd:string,permissionMode:string,provider:AgentProvider='codex'){return this.request<{thread:Thread}>('/api/threads','POST',{cwd,permissionMode,provider})}
   send(id:string,data:{text:string;cwd:string;effort:string;systemPrompt:string;amtToolsEnabled:boolean;permissionMode:string;attachments:Attachment[]},provider:AgentProvider='codex'){return this.request<{turn:{id:string}}>(`${pathForThread(id)}/messages`,'POST',{...data,provider})}
+  scheduleAutoResume(id:string,data:{retryAt:number;message:{text:string;cwd:string;effort:string;systemPrompt:string;amtToolsEnabled:boolean;permissionMode:string;attachments:Attachment[]}}){return this.request<{ok:true;scheduled:true;retryAt:number}>(`${pathForThread(id)}/auto-resume`,'PUT',data)}
+  cancelAutoResume(id:string){return this.request<{ok:true;cancelled:boolean}>(`${pathForThread(id)}/auto-resume`,'DELETE',{})}
   command(id:string,action:string,body:unknown={},provider:AgentProvider='codex'){return this.request<{thread?:Thread}>(`${pathForThread(id)}/commands/${action}`,'POST',{...(body as Record<string,unknown>),provider})}
   archive(ids:string[],provider:AgentProvider='codex'){return this.request<{archived:string[];failed:{id:string;message:string}[]}>('/api/threads/archive','POST',{threadIds:ids,provider})}
   interrupt(threadId:string,turnId:string,provider:AgentProvider='codex'){return this.request(`${pathForThread(threadId)}/turns/${encodeURIComponent(turnId)}/interrupt`,'POST',{provider})}
