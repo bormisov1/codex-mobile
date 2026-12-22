@@ -5,6 +5,7 @@ import { resolve, extname, sep } from 'node:path';
 
 const port = Number(process.env.PREVIEW_PORT || 8085);
 const bind = '127.0.0.1';
+const previewOrigins = new Set([`http://${bind}:${port}`, `http://localhost:${port}`]);
 const backend = new URL(process.env.CODEX_BACKEND_ORIGIN || 'http://127.0.0.1:4545');
 if (!['http:', 'https:'].includes(backend.protocol) || backend.pathname !== '/' || backend.search || backend.hash) {
   throw new Error('CODEX_BACKEND_ORIGIN must be an HTTP(S) origin without a path');
@@ -19,10 +20,9 @@ const mime = {
 
 http.createServer((request, response) => {
   const url = new URL(request.url || '/', `http://${bind}:${port}`);
-  const previewOrigin = `http://${bind}:${port}`;
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
     const suppliedOrigin = request.headers.origin;
-    if (suppliedOrigin && suppliedOrigin !== previewOrigin) {
+    if (suppliedOrigin && !previewOrigins.has(suppliedOrigin)) {
       response.writeHead(403).end('Invalid origin');
       return;
     }
