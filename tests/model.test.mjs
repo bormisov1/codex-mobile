@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activityDetail, activityEvent, activityOf, chatTokenCount, countdownLabel, originOf, eventThreadId, interruptTurnId, isAlreadyStoppedError, isWorking, messagesOf, isDecisionRequest, isRateLimitError, isLocalResource, planOf, rateReset, reconcileActivity, selectedThreadStatus, pathForThread, usageDetails, usageWarmupKey} from '../src/model.ts';
+import {activityDetail, activityEvent, activityOf, chatTokenCount, countdownLabel, originOf, eventThreadId, interruptTurnId, isAlreadyStoppedError, isWorking, messagesOf, isDecisionRequest, isRateLimitError, isLocalResource, nextQueuedMessage, planOf, rateReset, reconcileActivity, selectedThreadStatus, pathForThread, usageDetails, usageWarmupKey} from '../src/model.ts';
 
 test('server origin accepts a pathless HTTP or HTTPS origin only',()=>{
  assert.equal(originOf('https://codex.example.com/'),'https://codex.example.com');
@@ -123,4 +123,13 @@ test('durable polling reconciles stale live statuses in both directions',()=>{
 test('a saved plan is reconstructed from last turn',()=>{
  const thread={id:'t',cwd:'/',turns:[{id:'a',status:'completed',items:[{type:'plan',plan:[{step:'Check',status:'completed'}]}]}]};
  assert.deepEqual(planOf(thread),[{step:'Check',status:'completed'}]);
+});
+test('queued messages keep order, including after an interrupt or failed earlier send',()=>{
+ const message=(id,threadId='thread',status='queued')=>({id,threadId,text:id,attachments:[],status});
+ const queue=[message('first'),message('second'),message('third')];
+ assert.equal(nextQueuedMessage(queue,new Set(['thread'])),undefined);
+ assert.equal(nextQueuedMessage(queue,new Set())?.id,'first');
+ assert.equal(nextQueuedMessage(queue.slice(1),new Set())?.id,'second');
+ assert.equal(nextQueuedMessage([message('first','thread','failed'),...queue.slice(1)],new Set()),undefined);
+ assert.equal(nextQueuedMessage([message('first','thread','failed'),...queue.slice(1),message('other','another')],new Set())?.id,'other');
 });

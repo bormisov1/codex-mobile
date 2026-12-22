@@ -1,10 +1,11 @@
 import CookieManager from '@preeternal/react-native-cookie-manager';
 import EventSource from 'react-native-sse';
-import type { ActiveThread, Attachment, GalleryFile, ServerRequest, StreamFrame, Thread, Workspace } from './types';
+import type { ActiveThread, AgentProvider, Attachment, GalleryFile, ServerRequest, StreamFrame, Thread, Workspace } from './types';
 import { originOf, pathForThread } from './model';
 import { basicAuthorization } from './auth';
 import type { BasicCredentials } from './auth';
 export class ApiError extends Error { constructor(message:string,public status:number){super(message)} }
+const providerPath=(path:string,provider:AgentProvider)=>`${path}${path.includes('?')?'&':'?'}provider=${provider}`;
 export class CodexApi {
   readonly origin:string;
   private readonly authorization?:string;
@@ -65,20 +66,20 @@ export class CodexApi {
     }
   }
   async logout(){try{await this.request('/api/logout','POST',{})}finally{this.sessionCookie='';await CookieManager.clearByName(this.origin,'codex_webui_session')}}
-  status(){return this.request<{ok:boolean;codex:string;workspaceRoot:string}>('/api/status')}
+  status(provider:AgentProvider='codex'){return this.request<{ok:boolean;codex?:string;kimi?:string;workspaceRoot:string}>(providerPath('/api/status',provider))}
   workspaces(){return this.request<{workspaces:Workspace[]}>('/api/workspaces')}
-  activity(){return this.request<{activeThreads:ActiveThread[]}>('/api/activity')}
-  threads(archived=false,cursor?:string){return this.request<{data:Thread[];nextCursor?:string|null}>(`/api/threads?archived=${archived}${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`)}
-  thread(id:string){return this.request<{thread:Thread}>(pathForThread(id))}
-  createThread(cwd:string,permissionMode:string){return this.request<{thread:Thread}>('/api/threads','POST',{cwd,permissionMode})}
-  send(id:string,data:{text:string;cwd:string;effort:string;systemPrompt:string;amtToolsEnabled:boolean;permissionMode:string;attachments:Attachment[]}){return this.request<{turn:{id:string}}>(`${pathForThread(id)}/messages`,'POST',data)}
+  activity(provider:AgentProvider='codex'){return this.request<{activeThreads:ActiveThread[]}>(providerPath('/api/activity',provider))}
+  threads(archived=false,cursor?:string,provider:AgentProvider='codex'){return this.request<{data:Thread[];nextCursor?:string|null}>(providerPath(`/api/threads?archived=${archived}${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`,provider))}
+  thread(id:string,provider:AgentProvider='codex'){return this.request<{thread:Thread}>(providerPath(pathForThread(id),provider))}
+  createThread(cwd:string,permissionMode:string,provider:AgentProvider='codex'){return this.request<{thread:Thread}>('/api/threads','POST',{cwd,permissionMode,provider})}
+  send(id:string,data:{text:string;cwd:string;effort:string;systemPrompt:string;amtToolsEnabled:boolean;permissionMode:string;attachments:Attachment[]},provider:AgentProvider='codex'){return this.request<{turn:{id:string}}>(`${pathForThread(id)}/messages`,'POST',{...data,provider})}
   scheduleAutoResume(id:string,data:{retryAt:number;message:{text:string;cwd:string;effort:string;systemPrompt:string;amtToolsEnabled:boolean;permissionMode:string;attachments:Attachment[]}}){return this.request<{ok:true;scheduled:true;retryAt:number}>(`${pathForThread(id)}/auto-resume`,'PUT',data)}
   cancelAutoResume(id:string){return this.request<{ok:true;cancelled:boolean}>(`${pathForThread(id)}/auto-resume`,'DELETE',{})}
-  command(id:string,action:string,body:unknown={}){return this.request<{thread?:Thread}>(`${pathForThread(id)}/commands/${action}`,'POST',body)}
-  archive(ids:string[]){return this.request<{archived:string[];failed:{id:string;message:string}[]}>('/api/threads/archive','POST',{threadIds:ids})}
-  interrupt(threadId:string,turnId:string){return this.request(`${pathForThread(threadId)}/turns/${encodeURIComponent(turnId)}/interrupt`,'POST',{})}
-  decide(id:string|number,decision:'accept'|'acceptForSession'|'decline'|'cancel'){return this.request(`/api/requests/${encodeURIComponent(id)}`,'POST',{decision})}
-  rateLimits(){return this.request<Record<string,unknown>>('/api/account/rate-limits')}
+  command(id:string,action:string,body:unknown={},provider:AgentProvider='codex'){return this.request<{thread?:Thread}>(`${pathForThread(id)}/commands/${action}`,'POST',{...(body as Record<string,unknown>),provider})}
+  archive(ids:string[],provider:AgentProvider='codex'){return this.request<{archived:string[];failed:{id:string;message:string}[]}>('/api/threads/archive','POST',{threadIds:ids,provider})}
+  interrupt(threadId:string,turnId:string,provider:AgentProvider='codex'){return this.request(`${pathForThread(threadId)}/turns/${encodeURIComponent(turnId)}/interrupt`,'POST',{provider})}
+  decide(id:string|number,decision:'accept'|'acceptForSession'|'decline'|'cancel',provider:AgentProvider='codex'){return this.request(`/api/requests/${encodeURIComponent(id)}`,'POST',{decision,provider})}
+  rateLimits(provider:AgentProvider='codex'){return this.request<Record<string,unknown>>(providerPath('/api/account/rate-limits',provider))}
   gallery(cwd:string){return this.request<{files:GalleryFile[]}>(`/api/gallery?cwd=${encodeURIComponent(cwd)}`)}
   imageUrl(path:string){return `${this.origin}/api/image?path=${encodeURIComponent(path)}`}
   fileUrl(path:string){return `${this.origin}/api/file?path=${encodeURIComponent(path)}`}
